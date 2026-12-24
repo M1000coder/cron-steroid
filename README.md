@@ -1,5 +1,10 @@
 # Cron Steroid
 
+**Stop guessing when that cron job actually runs.**
+
+> Proof: a real parser (lists, ranges, steps, names, day-OR rule) turns the expression into plain English and lists the next runs.
+> **Try it: open `index.html`, paste `0 9 * * 1-5`, check the next five runs.**
+
 ## Problem
 Parse cron expressions in plain English and preview the next runs. Developers often paste sensitive input into online tools or juggle cheat sheets.
 
