@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cron Steroid</title><meta name="description" content="Parse cron expressions in plain English and preview the next runs.">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0f1220;color:#eef0ff;line-height:1.5}
+header{padding:28px 20px;background:linear-gradient(135deg,#0369a1,#0891b2);color:#fff}header img{width:64px;height:64px}h1{margin:6px 0;font-size:2rem}
+main{max-width:980px;margin:auto;padding:20px;display:grid;gap:16px}.card{background:#1a1e33;border:1px solid #2c3157;border-radius:14px;padding:16px}
+label{display:block;font-weight:600;margin:10px 0 4px}input,textarea,select{width:100%;padding:10px;border-radius:8px;border:1px solid #444a7a;background:#11142a;color:#fff;font:inherit}
+textarea{min-height:110px;font-family:ui-monospace,monospace}button{background:#0369a1;color:#fff;border:0;padding:10px 16px;border-radius:8px;cursor:pointer;font-weight:700;margin:6px 6px 0 0}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #ffd166;outline-offset:2px}
+pre{white-space:pre-wrap;word-break:break-word;background:#0b0e1d;padding:12px;border-radius:8px;overflow:auto}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:700px){.grid{grid-template-columns:1fr}}
+.add{background:#123d24}.del{background:#4a1620}.warn{color:#ffd166}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #333;padding:6px;text-align:left}
+</style></head><body>
+<header><img src="assets/logo.svg" alt="Cron Steroid logo"><h1>Cron Steroid</h1><p>Parse cron expressions in plain English and preview the next runs.</p><img src="assets/hero.svg" alt="" style="width:100%;max-width:720px;height:auto;border-radius:12px"></header>
+<main><section class="card"><h2>Expression</h2><label for="expr">Cron (minute hour day month weekday)</label><input id="expr" data-save value="30 9 * * MON-FRI">
+<label for="count">Next runs to show</label><input id="count" data-save type="number" value="5" min="1" max="20">
+<pre id="out" aria-live="polite"></pre></section>
+<section class="card"><h2>Builder</h2><div class="grid">
+<div><label for="bMin">Minute</label><input id="bMin" data-save value="0"></div>
+<div><label for="bHour">Hour</label><input id="bHour" data-save value="8"></div>
+<div><label for="bDom">Day of month</label><input id="bDom" data-save value="*"></div>
+<div><label for="bMonth">Month</label><input id="bMonth" data-save value="*"></div>
+<div><label for="bDow">Weekday</label><input id="bDow" data-save value="1-5"></div></div>
+<button id="buildBtn" type="button">Use built expression</button><pre id="built"></pre>
+<p>Supports <code>*</code>, lists <code>1,15</code>, ranges <code>MON-FRI</code>, steps <code>*/15</code>, month/weekday names. Day-of-month + weekday both set means OR, as in classic cron.</p></section>
+<section class="card" aria-label="Save import export"><h2>Save / Import / Export</h2>
+<p>Your work is saved locally in this browser only. Nothing is sent anywhere.</p>
+<button id="exportBtn" type="button">Export JSON</button>
+<label for="importFile">Import JSON</label><input id="importFile" type="file" accept=".json,application/json">
+<button id="sampleBtn" type="button">Load sample</button><button id="clearBtn" type="button">Clear saved</button>
+<p id="status" aria-live="polite"></p></section>
+</main>
+<script>
+// LOGIC START
+
+var MONTHS={JAN:1,FEB:2,MAR:3,APR:4,MAY:5,JUN:6,JUL:7,AUG:8,SEP:9,OCT:10,NOV:11,DEC:12};
+var DOWS={SUN:0,MON:1,TUE:2,WED:3,THU:4,FRI:5,SAT:6};
+function parseField(field,min,max,names){ var vals=new Set(); field.split(",").forEach(function(part){ var step=1,range=part; if(part.indexOf("/")>=0){ var sp=part.split("/"); range=sp[0]; step=parseInt(sp[1],10); if(!step||step<1) throw new Error("Bad step "+part); }
+ var lo,hi; function val(x){ x=x.toUpperCase(); if(names&&names[x]!==undefined) return names[x]; var n=parseInt(x,10); if(isNaN(n)) throw new Error("Bad value "+x); return n; }
+ if(range==="*"){lo=min;hi=max;} else if(range.indexOf("-")>=0){ var r=range.split("-"); lo=val(r[0]); hi=val(r[1]); } else { lo=val(range); hi=(part.indexOf("/")>=0?max:lo); }
+ if(lo<min||hi>max||lo>hi) throw new Error("Out of range "+part);
+ for(var v=lo;v<=hi;v+=step) vals.add(v); }); return Array.from(vals).sort(function(a,b){return a-b;}); }
+function parseCron(expr){ var p=expr.trim().split(/\s+/); if(p.length!==5) throw new Error("Cron needs 5 fields: minute hour day month weekday");
+ var dow=parseField(p[4],0,7,DOWS).map(function(v){return v===7?0:v;});
+ return {minute:parseField(p[0],0,59),hour:parseField(p[1],0,23),dom:parseField(p[2],1,31),month:parseField(p[3],1,12,MONTHS),dow:Array.from(new Set(dow)).sort(),raw:p}; }
+function describeCron(expr){ var c=parseCron(expr); function f(name,arr,all){ return arr.length===all?"every "+name:name+" "+arr.join(","); }
+ return "Runs at "+f("minute",c.minute,60)+", "+f("hour",c.hour,24)+", "+f("day of month",c.dom,31)+", "+f("month",c.month,12)+", "+f("weekday",c.dow,7)+" (0=Sunday)."; }
+function matchesCron(c,d){ if(c.minute.indexOf(d.getMinutes())<0||c.hour.indexOf(d.getHours())<0||c.month.indexOf(d.getMonth()+1)<0) return false;
+ var domOk=c.dom.indexOf(d.getDate())>=0, dowOk=c.dow.indexOf(d.getDay())>=0;
+ var domRestricted=c.dom.length<31, dowRestricted=c.dow.length<7;
+ if(domRestricted&&dowRestricted) return domOk||dowOk; return domOk&&dowOk; }
+function nextRuns(expr,from,count){ var c=parseCron(expr); var d=new Date(from.getTime()); d.setSeconds(0,0); d.setMinutes(d.getMinutes()+1); var out=[],guard=0;
+ while(out.length<(count||5)&&guard++<2000000){ if(c.month.indexOf(d.getMonth()+1)<0){ d.setDate(1); d.setHours(0,0); d.setMonth(d.getMonth()+1); continue; }
+  var domOk=c.dom.indexOf(d.getDate())>=0, dowOk=c.dow.indexOf(d.getDay())>=0, domR=c.dom.length<31, dowR=c.dow.length<7;
+  var dayOk=(domR&&dowR)?(domOk||dowOk):(domOk&&dowOk);
+  if(!dayOk){ d.setHours(0,0); d.setDate(d.getDate()+1); continue; }
+  if(matchesCron(c,d)) out.push(new Date(d.getTime())); d.setMinutes(d.getMinutes()+1); } return out; }
+function buildCron(m,h,dom,mo,dow){ return [m||"*",h||"*",dom||"*",mo||"*",dow||"*"].join(" "); }
+
+if(typeof module!=="undefined") module.exports={parseCron,describeCron,nextRuns,buildCron,parseField};
+// LOGIC END
+</script>
+<script>
+const $=id=>document.getElementById(id); const KEY="cron-steroid-v1";
+function fields(){return [...document.querySelectorAll("[data-save]")];}
+function save(){const o={};fields().forEach(e=>o[e.id]=e.type==="checkbox"?e.checked:e.value);localStorage.setItem(KEY,JSON.stringify(o));}
+function load(o){fields().forEach(e=>{if(o&&e.id in o){if(e.type==="checkbox")e.checked=o[e.id];else e.value=o[e.id];}}); if(window.run)run();}
+try{load(JSON.parse(localStorage.getItem(KEY)||"null"));}catch(e){}
+document.addEventListener("input",()=>{save(); if(window.run)run();});
+$("exportBtn").onclick=()=>{const o={};fields().forEach(e=>o[e.id]=e.type==="checkbox"?e.checked:e.value);const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(o,null,2)],{type:"application/json"}));a.download="cron-steroid.json";a.click();};
+$("importFile").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{load(JSON.parse(t));save();$("status").textContent="Imported.";}).catch(()=>$("status").textContent="Import failed: invalid JSON.");};
+$("clearBtn").onclick=()=>{localStorage.removeItem(KEY);$("status").textContent="Saved data cleared.";};
+window.run=()=>{try{const runs=nextRuns($("expr").value,new Date(),Math.min(20,Math.max(1,+$("count").value||5)));
+$("out").textContent=describeCron($("expr").value)+"\n\nNext runs (local time):\n"+runs.map(d=>d.toLocaleString()).join("\n");
+}catch(e){$("out").textContent="Error: "+e.message;}
+$("built").textContent=buildCron($("bMin").value,$("bHour").value,$("bDom").value,$("bMonth").value,$("bDow").value);};
+$("buildBtn").onclick=()=>{$("expr").value=$("built").textContent;save();run();};
+$("sampleBtn").onclick=()=>{load({expr:"*/15 9-17 * * MON-FRI",count:"8"});save();};
+if(window.run)run();
+</script></body></html>
